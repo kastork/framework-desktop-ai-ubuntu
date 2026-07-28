@@ -1,0 +1,14 @@
+---
+# OpenCode TUI - AI coding agent
+
+# Version to install (used by install script, or "latest")
+opencode_version: "latest"
+
+# Default model for coding tasks (must match a model name in LiteLLM)
+opencode_default_model: "qwen3-coder-next"
+
+# Small model for lightweight tasks (title generation, etc.)
+opencode_small_model: "nemotron-3-nano:4b"
+
+# LiteLLM endpoint (local)
+opencode_litellm_base_url: "http://127.0.0.1:{{ litellm_port | default(4000) }}/v1"

@@ -1,0 +1,9 @@
+{
+  "baseUrl": "http://framework:4000/v1/chat/completions",
+  "id": "qwen3-coder-next",
+  "apiType": "OpenAICompletion",
+  "temperature": 0.3,
+  "fasterModel": {
+    "id": "nemotron-3-nano:4b"
+  }
+}

@@ -1,0 +1,58 @@
+---
+# Development tools and helper scripts
+
+- name: Install uv (Python package manager)
+  shell: curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+  args:
+    creates: /usr/local/bin/uv
+
+- name: Get render group GID
+  shell: "getent group render | cut -d: -f3"
+  register: render_gid
+  changed_when: false
+
+- name: Set render_gid fact
+  set_fact:
+    render_group_gid: "{{ render_gid.stdout }}"
+
+- name: Deploy GPU helper scripts
+  template:
+    src: "{{ item.script }}.j2"
+    dest: "/usr/local/bin/{{ item.script }}"
+    mode: '0755'
+  loop:
+    - { script: 'gpu-docker', condition: "{{ install_docker | default(true) }}" }
+    - { script: 'gpu-podman', condition: "{{ install_podman | default(true) }}" }
+  when: item.condition | bool
+
+- name: Deploy GPU environment helper
+  template:
+    src: gpu-helpers.sh.j2
+    dest: /etc/profile.d/gpu-helpers.sh
+    mode: '0644'
+
+- name: Create templates directory for users
+  file:
+    path: "~{{ item }}/templates"
+    state: directory
+    mode: '0755'
+    owner: "{{ item }}"
+    group: "{{ item }}"
+  loop: "{{ dev_tools_users }}"
+
+- name: Deploy Docker Compose GPU template
+  template:
+    src: docker-compose-gpu.yml.j2
+    dest: "~{{ item }}/templates/docker-compose-gpu.yml"
+    mode: '0644'
+    owner: "{{ item }}"
+    group: "{{ item }}"
+  loop: "{{ dev_tools_users }}"
+
+- name: Remove obsolete test scripts
+  file:
+    path: "/usr/local/bin/{{ item }}"
+    state: absent
+  loop:
+    - test-gpu-docker
+    - test-gpu-podman

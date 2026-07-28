@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+[Unit]
+Description=llama-swap Model Orchestrator
+After=network.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+ExecStart=/usr/local/bin/llama-swap \
+  --config /etc/llama-swap/config.yaml \
+  --listen 0.0.0.0:{{ llama_swap_port }}
+# ROCm binary needs its bundled libs; Vulkan binary uses system Mesa
+Environment="LD_LIBRARY_PATH={{ llama_server_install_dir }}/lib-rocm"
+# GPU device access for child llama-server processes
+SupplementaryGroups=render video
+
+[Install]
+WantedBy=multi-user.target

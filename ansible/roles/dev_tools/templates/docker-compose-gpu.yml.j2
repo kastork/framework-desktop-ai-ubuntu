@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  gpu-app:
+    image: rocm/pytorch:latest
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    security_opt:
+      - seccomp:unconfined
+    group_add:
+      - {{ render_group_gid }}
+    volumes:
+      - ./data:/data
+    command: python3 -c "import torch; print(f'ROCm available: {torch.cuda.is_available()}')"

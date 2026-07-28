@@ -1,0 +1,81 @@
+---
+# Install llama-swap binary, config, and systemd unit
+
+- name: Check current llama-swap version
+  stat:
+    path: /usr/local/bin/llama-swap-version.txt
+  register: swap_version_stat
+
+- name: Read llama-swap version
+  slurp:
+    src: /usr/local/bin/llama-swap-version.txt
+  register: swap_version_file
+  when: swap_version_stat.stat.exists
+
+- name: Set llama-swap version fact
+  set_fact:
+    swap_installed_version: "{{ (swap_version_file.content | b64decode | trim) if swap_version_stat.stat.exists else '' }}"
+
+- name: Create temp extraction directory for llama-swap
+  file:
+    path: /tmp/llama-swap-extract
+    state: directory
+    mode: '0755'
+  when: swap_installed_version != llama_swap_version
+
+- name: Download and extract llama-swap
+  unarchive:
+    src: "https://github.com/mostlygeek/llama-swap/releases/download/{{ llama_swap_version }}/llama-swap_{{ llama_swap_version | regex_replace('^v', '') }}_linux_amd64.tar.gz"
+    dest: /tmp/llama-swap-extract
+    remote_src: yes
+  when: swap_installed_version != llama_swap_version
+  register: swap_download
+
+- name: Install llama-swap binary
+  copy:
+    src: /tmp/llama-swap-extract/llama-swap
+    dest: /usr/local/bin/llama-swap
+    mode: '0755'
+    remote_src: yes
+  when: swap_download is changed
+  notify: restart llama-swap
+
+- name: Clean up llama-swap extraction
+  file:
+    path: /tmp/llama-swap-extract
+    state: absent
+  when: swap_download is changed
+
+- name: Record llama-swap version
+  copy:
+    content: "{{ llama_swap_version }}\n"
+    dest: /usr/local/bin/llama-swap-version.txt
+    mode: '0644'
+  when: swap_installed_version != llama_swap_version
+
+- name: Create llama-swap config directory
+  file:
+    path: /etc/llama-swap
+    state: directory
+    mode: '0755'
+
+- name: Deploy llama-swap configuration
+  template:
+    src: llama-swap-config.yaml.j2
+    dest: /etc/llama-swap/config.yaml
+    mode: '0644'
+  notify: restart llama-swap
+
+- name: Deploy llama-swap systemd unit
+  template:
+    src: llama-swap.service.j2
+    dest: /etc/systemd/system/llama-swap.service
+    mode: '0644'
+  notify: restart llama-swap
+
+- name: Enable and start llama-swap
+  systemd:
+    name: llama-swap
+    enabled: yes
+    state: started
+    daemon_reload: yes

@@ -1,0 +1,9 @@
+---
+monitoring_packages:
+  - htop
+  - btop
+  - nvtop
+  - iotop
+  - nethogs
+  - sysstat
+monitoring_install_amdgpu_top: true

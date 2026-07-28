@@ -1,0 +1,74 @@
+---
+# llama-swap role defaults
+
+# Paths
+models_path: /home/models
+llama_server_install_dir: /opt/llama-server
+
+# Versions
+llama_server_rocm_version: "b1294"
+llama_cpp_commit: "1ec44"
+llama_swap_version: "v166"
+
+# Ports
+llama_swap_port: 8080
+open_webui_port: 3000
+
+# Open WebUI
+open_webui_image: "ghcr.io/open-webui/open-webui:main"
+open_webui_data_dir: /var/lib/open-webui
+
+# Lemonade (carried forward from inference role)
+install_lemonade: true
+lemonade_default_models: []
+
+# Model definitions
+llama_swap_models:
+  
+  - name: "qwen3.6:27b"
+    file: "Qwen3.6-27B-Q4_K_M.gguf"
+    repo: "unsloth/Qwen3.6-27B-GGUF"
+    ctx_size: 131072
+    backend: rocm
+    ttl: 900
+    aliases:
+      - "qwen3.6-27b"
+  - name: "qwen3.6:27b-q8"
+    file: "Qwen3.6-27B-Q8_0.gguf"
+    repo: "unsloth/Qwen3.6-27B-GGUF"
+    ctx_size: 262144
+    parallel: 1
+    backend: rocm
+    ttl: 900
+    aliases:
+      - "qwen3.6-27b-q8"
+  - name: "qwen3-coder-next"
+    file: "Qwen3-Coder-Next-UD-Q4_K_M.gguf"
+    repo: "unsloth/Qwen3-Coder-Next-GGUF"
+    ctx_size: 262144
+    parallel: 2
+    backend: rocm
+    ttl: 900
+    aliases: []
+  - name: "qwen3.5:9b"
+    file: "Qwen3.5-9B-Q4_K_M.gguf"
+    repo: "lmstudio-community/Qwen3.5-9B-GGUF"
+    ctx_size: 131072
+    backend: vulkan
+    ttl: 600
+    aliases: []
+  - name: "devstral-small-2"
+    file: "Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf"
+    repo: "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF"
+    ctx_size: 131072
+    backend: vulkan
+    ttl: 600
+    aliases: []
+  - name: "nemotron-3-nano:4b"
+    file: "NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf"
+    repo: "unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF"
+    ctx_size: 32768
+    backend: vulkan
+    ttl: 300
+    aliases:
+      - "nemotron-3-nano-4b"

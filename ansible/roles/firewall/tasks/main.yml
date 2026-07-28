@@ -1,0 +1,57 @@
+---
+# UFW firewall configuration
+
+- name: Install UFW
+  apt:
+    name: ufw
+    state: present
+    update_cache: yes
+
+- name: Set UFW default policies
+  ufw:
+    direction: "{{ item.direction }}"
+    policy: "{{ item.policy }}"
+  loop:
+    - { direction: 'incoming', policy: 'deny' }
+    - { direction: 'outgoing', policy: 'allow' }
+
+- name: Allow SSH
+  ufw:
+    rule: allow
+    port: '22'
+    proto: tcp
+
+- name: Allow configured ports
+  ufw:
+    rule: allow
+    port: "{{ item.split('/')[0] }}"
+    proto: "{{ item.split('/')[1] }}"
+  loop: "{{ firewall_allowed_ports }}"
+  when: item != '22/tcp'
+
+- name: Allow inference ports from LAN
+  ufw:
+    rule: allow
+    from_ip: "{{ firewall_lan_subnet }}"
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+    comment: "{{ item.comment }}"
+  loop: "{{ firewall_inference_ports }}"
+
+- name: Allow Docker containers to reach host services
+  ufw:
+    rule: allow
+    from_ip: "172.17.0.0/16"
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+    comment: "Docker to {{ item.comment }}"
+  loop: "{{ firewall_inference_ports }}"
+  when: item.port in ['8080']
+
+- name: Set UFW logging
+  ufw:
+    logging: "{{ firewall_log_level }}"
+
+- name: Enable UFW
+  ufw:
+    state: enabled

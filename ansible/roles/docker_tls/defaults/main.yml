@@ -1,0 +1,5 @@
+---
+docker_tls_enabled: true
+docker_tls_port: 2376
+docker_tls_cert_dir: /etc/docker/certs
+docker_tls_users: []

@@ -1,0 +1,63 @@
+---
+# LiteLLM proxy — unified OpenAI-compatible gateway
+
+- name: Create LiteLLM config directory
+  file:
+    path: "{{ litellm_config_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Create LiteLLM log directory
+  file:
+    path: /var/log/litellm
+    state: directory
+    mode: '0755'
+
+- name: Deploy LiteLLM config
+  template:
+    src: config.yaml.j2
+    dest: "{{ litellm_config_dir }}/config.yaml"
+    mode: '0600'
+  no_log: true
+  notify: restart litellm
+
+- name: Deploy request logger callback
+  template:
+    src: request_logger.py.j2
+    dest: "{{ litellm_config_dir }}/request_logger.py"
+    mode: '0644'
+  notify: restart litellm
+
+- name: Deploy logrotate config
+  template:
+    src: litellm-logrotate.j2
+    dest: /etc/logrotate.d/litellm
+    mode: '0644'
+
+- name: Pull LiteLLM image
+  command: "docker pull {{ litellm_image }}"
+  register: pull_result
+  changed_when: "'Downloaded newer' in pull_result.stdout or 'Pull complete' in pull_result.stdout"
+
+- name: Install LiteLLM systemd unit
+  template:
+    src: litellm.service.j2
+    dest: /etc/systemd/system/litellm.service
+    mode: '0644'
+  notify: restart litellm
+
+- name: Enable and start LiteLLM
+  systemd:
+    name: litellm
+    enabled: yes
+    state: started
+    daemon_reload: yes
+
+- name: Wait for LiteLLM to be ready
+  uri:
+    url: "http://127.0.0.1:{{ litellm_port }}/health/liveliness"
+    status_code: 200
+  register: health
+  retries: 10
+  delay: 3
+  until: health.status == 200

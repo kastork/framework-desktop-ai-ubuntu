@@ -1,0 +1,51 @@
+---
+# llama-swap role: orchestrates llama-server, llama-swap, models, and Open WebUI
+
+- name: Install llama-server binaries (ROCm + Vulkan)
+  include_tasks: llama-server.yml
+  tags: [llama-server]
+
+- name: Install llama-swap binary and configuration
+  include_tasks: llama-swap.yml
+  tags: [llama-swap]
+
+- name: Download GGUF model files
+  include_tasks: models.yml
+  tags: [models]
+
+- name: Deploy Open WebUI
+  include_tasks: open-webui.yml
+  tags: [open-webui]
+
+- name: Install Lemonade server
+  apt:
+    name: lemonade-server
+    state: present
+    update_cache: yes
+  when: install_lemonade
+  tags: [lemonade]
+
+- name: Configure Lemonade to bind to all interfaces
+  command: lemonade config set host=0.0.0.0
+  when: install_lemonade
+  changed_when: false
+  notify: restart lemond
+  tags: [lemonade]
+
+- name: Enable and start Lemonade daemon
+  systemd:
+    name: lemond
+    enabled: yes
+    state: started
+  when: install_lemonade
+  tags: [lemonade]
+
+- name: Pull default Lemonade models
+  command: "lemonade pull {{ item }}"
+  loop: "{{ lemonade_default_models }}"
+  register: lemonade_pull
+  changed_when: "'Downloaded' in lemonade_pull.stdout or 'Pulling' in lemonade_pull.stdout"
+  when:
+    - install_lemonade
+    - lemonade_default_models | length > 0
+  tags: [lemonade, models]

@@ -1,0 +1,6 @@
+---
+install_fastflowlm: true
+fastflowlm_version: "0.9.45"
+fastflowlm_sha256: "35aca356ba71d21555a6899f062b302b8beeac200350d677b8c6b0af906b83b8"
+fastflowlm_deb_filename: "fastflowlm_{{ fastflowlm_version }}_ubuntu26.04_amd64.deb"
+fastflowlm_deb_url: "https://github.com/FastFlowLM/FastFlowLM/releases/download/v{{ fastflowlm_version }}/{{ fastflowlm_deb_filename }}"

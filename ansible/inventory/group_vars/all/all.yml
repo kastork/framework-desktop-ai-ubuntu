@@ -1,0 +1,107 @@
+---
+# NOTE: Personal values (admin_user, firewall_lan_subnet) live in local.yml,
+# which is gitignored. Copy local.example.yml to local.yml and edit it:
+#   cp inventory/group_vars/all/local.example.yml inventory/group_vars/all/local.yml
+# A guard in playbooks/site.yml fails the run if those values are not set.
+
+# Container runtime configuration
+install_docker: true
+install_podman: true
+
+# Docker configuration
+docker_users:
+  - "{{ admin_user }}"
+
+# Podman configuration
+podman_users:
+  - "{{ admin_user }}"
+
+# Docker TLS configuration
+docker_tls_users:
+  - "{{ admin_user }}"
+
+# Development tools
+dev_tools_users:
+  - "{{ admin_user }}"
+
+# ROCm / GPU
+ttm_size_gb: 100
+
+# Inference — llama-swap + Open WebUI
+models_path: /home/models
+llama_server_rocm_version: "b1294"
+llama_swap_version: "v166"
+llama_swap_port: 8080
+open_webui_port: 3000
+install_lemonade: true
+install_litellm: true
+lemonade_default_models:
+  - "SDXL-Turbo"
+  - "SDXL-Base-1.0"
+
+llama_swap_models:
+  - name: "qwen3.6:27b"
+    file: "Qwen3.6-27B-Q4_K_M.gguf"
+    repo: "unsloth/Qwen3.6-27B-GGUF"
+    ctx_size: 131072
+    backend: rocm
+    ttl: 900
+    aliases:
+      - "qwen3.6-27b"
+  - name: "qwen3.6:27b-q8"
+    file: "Qwen3.6-27B-Q8_0.gguf"
+    repo: "unsloth/Qwen3.6-27B-GGUF"
+    ctx_size: 262144
+    parallel: 1
+    backend: rocm
+    ttl: 900
+    aliases:
+      - "qwen3.6-27b-q8"
+  - name: "qwen3-coder-next"
+    file: "Qwen3-Coder-Next-UD-Q4_K_M.gguf"
+    repo: "unsloth/Qwen3-Coder-Next-GGUF"
+    ctx_size: 262144
+    parallel: 2
+    backend: rocm
+    ttl: 900
+    aliases: []
+  - name: "qwen3.5:9b"
+    file: "Qwen3.5-9B-Q4_K_M.gguf"
+    repo: "lmstudio-community/Qwen3.5-9B-GGUF"
+    ctx_size: 131072
+    backend: vulkan
+    ttl: 600
+    aliases: []
+  - name: "devstral-small-2"
+    file: "Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf"
+    repo: "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF"
+    ctx_size: 131072
+    backend: vulkan
+    ttl: 600
+    aliases: []
+  - name: "nemotron-3-nano:4b"
+    file: "NVIDIA-Nemotron-3-Nano-4B-Q8_0.gguf"
+    repo: "unsloth/NVIDIA-Nemotron-3-Nano-4B-GGUF"
+    ctx_size: 32768
+    backend: vulkan
+    ttl: 300
+    aliases:
+      - "nemotron-3-nano-4b"
+
+# NPU
+install_fastflowlm: true
+
+# Firewall configuration
+firewall_allowed_ports:
+  - 22/tcp
+  - 2376/tcp
+# firewall_lan_subnet is a personal value — set it in local.yml (gitignored).
+firewall_inference_ports:
+  - { port: '8080', proto: 'tcp', comment: 'llama-swap LAN' }
+  - { port: '3000', proto: 'tcp', comment: 'Open WebUI LAN' }
+  - { port: '13305', proto: 'tcp', comment: 'Lemonade LAN' }
+  - { port: '13306', proto: 'tcp', comment: 'FastFlowLM LAN' }
+  - { port: '4000', proto: 'tcp', comment: 'LiteLLM gateway LAN' }
+
+# Monitoring
+monitoring_install_amdgpu_top: true

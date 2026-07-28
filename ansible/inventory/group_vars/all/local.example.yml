@@ -1,0 +1,20 @@
+---
+# Local personal configuration (EXAMPLE)
+#
+# Copy this file to local.yml and edit it (local.yml is gitignored):
+#   cp local.example.yml local.yml
+#
+# A guard in playbooks/site.yml fails the run if these are left as placeholders.
+
+# Admin user — the account created by bootstrap/02-user-ssh.sh.
+# Must match USERNAME in bootstrap/config.sh.
+admin_user: "CHANGE_ME"
+
+# LAN subnet permitted to reach inference ports (UFW source range).
+# Replace with your trusted network, e.g. "192.168.0.0/24" or "10.0.0.0/8".
+firewall_lan_subnet: "CHANGE_ME"
+
+# LiteLLM master API key — required for all requests to the LiteLLM gateway.
+# Protects OpenRouter credits from unauthorized LAN access.
+# Generate with: openssl rand -hex 32
+litellm_master_key: "CHANGE_ME"

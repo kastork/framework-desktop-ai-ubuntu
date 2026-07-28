@@ -1,0 +1,4 @@
+unqualified-search-registries = [{{ podman_registries | map('to_json') | join(', ') }}]
+
+[[registry]]
+location = "docker.io"

@@ -1,0 +1,31 @@
+---
+# System and GPU monitoring tools
+
+- name: Install monitoring packages
+  apt:
+    name: "{{ monitoring_packages }}"
+    state: present
+    update_cache: yes
+
+- name: Install amdgpu_top
+  block:
+    - name: Check if amdgpu_top is installed
+      command: which amdgpu_top
+      register: amdgpu_top_check
+      changed_when: false
+      failed_when: false
+
+    - name: Get latest amdgpu_top release URL
+      shell: |
+        curl -s https://api.github.com/repos/Umio-Yasuno/amdgpu_top/releases/latest \
+          | grep "browser_download_url.*amdgpu_top-.*-x86_64-unknown-linux" \
+          | head -1 | cut -d '"' -f 4
+      register: amdgpu_top_url
+      when: amdgpu_top_check.rc != 0
+
+    - name: Download and install amdgpu_top
+      shell: |
+        curl -sL "{{ amdgpu_top_url.stdout }}" | tar -xzf - -C /usr/local/bin
+        chmod 755 /usr/local/bin/amdgpu_top
+      when: amdgpu_top_check.rc != 0
+  when: monitoring_install_amdgpu_top | default(true)

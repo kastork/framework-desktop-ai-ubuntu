@@ -1,0 +1,147 @@
+---
+# Install llama-server binaries (ROCm pre-built + Vulkan from source)
+
+- name: Create llama-server directories
+  file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - "{{ llama_server_install_dir }}/bin"
+    - "{{ llama_server_install_dir }}/lib-rocm"
+
+# --- ROCm binary (pre-built from lemonade-sdk) ---
+
+- name: Check current ROCm binary version
+  stat:
+    path: "{{ llama_server_install_dir }}/version-rocm.txt"
+  register: rocm_version_stat
+
+- name: Read ROCm binary version
+  slurp:
+    src: "{{ llama_server_install_dir }}/version-rocm.txt"
+  register: rocm_version_file
+  when: rocm_version_stat.stat.exists
+
+- name: Set ROCm version fact
+  set_fact:
+    rocm_installed_version: "{{ (rocm_version_file.content | b64decode | trim) if rocm_version_stat.stat.exists else '' }}"
+
+- name: Download llama-server ROCm binary
+  get_url:
+    url: "https://github.com/lemonade-sdk/llamacpp-rocm/releases/download/{{ llama_server_rocm_version }}/llama-{{ llama_server_rocm_version }}-ubuntu-rocm-gfx1151-x64.zip"
+    dest: "/tmp/llama-server-rocm.zip"
+    mode: '0644'
+  when: rocm_installed_version != llama_server_rocm_version
+  register: rocm_download
+
+- name: Clear old ROCm lib directory
+  file:
+    path: "{{ llama_server_install_dir }}/lib-rocm"
+    state: absent
+  when: rocm_download is changed
+
+- name: Create fresh ROCm lib directory
+  file:
+    path: "{{ llama_server_install_dir }}/lib-rocm"
+    state: directory
+    mode: '0755'
+  when: rocm_download is changed
+
+- name: Extract ROCm archive preserving directory structure
+  unarchive:
+    src: "/tmp/llama-server-rocm.zip"
+    dest: "{{ llama_server_install_dir }}/lib-rocm"
+    remote_src: yes
+  when: rocm_download is changed
+
+- name: Install ROCm llama-server binary
+  copy:
+    src: "{{ llama_server_install_dir }}/lib-rocm/llama-server"
+    dest: "{{ llama_server_install_dir }}/bin/llama-server-rocm"
+    mode: '0755'
+    remote_src: yes
+  when: rocm_download is changed
+
+- name: Clean up ROCm zip
+  file:
+    path: "/tmp/llama-server-rocm.zip"
+    state: absent
+  when: rocm_download is changed
+
+- name: Record ROCm binary version
+  copy:
+    content: "{{ llama_server_rocm_version }}\n"
+    dest: "{{ llama_server_install_dir }}/version-rocm.txt"
+    mode: '0644'
+  when: rocm_download is changed
+
+# --- Vulkan binary (built from source) ---
+
+- name: Check current Vulkan binary version
+  stat:
+    path: "{{ llama_server_install_dir }}/version-vulkan.txt"
+  register: vulkan_version_stat
+
+- name: Read Vulkan binary version
+  slurp:
+    src: "{{ llama_server_install_dir }}/version-vulkan.txt"
+  register: vulkan_version_file
+  when: vulkan_version_stat.stat.exists
+
+- name: Set Vulkan version fact
+  set_fact:
+    vulkan_installed_version: "{{ (vulkan_version_file.content | b64decode | trim) if vulkan_version_stat.stat.exists else '' }}"
+
+- name: Install Vulkan build dependencies
+  apt:
+    name:
+      - git
+      - cmake
+      - build-essential
+      - libvulkan-dev
+      - vulkan-tools
+      - glslang-tools
+      - glslc
+      - spirv-headers
+    state: present
+    update_cache: yes
+  when: vulkan_installed_version != llama_cpp_commit
+
+- name: Clone llama.cpp for Vulkan build
+  git:
+    repo: https://github.com/ggerganov/llama.cpp
+    dest: /tmp/llama-cpp-vulkan
+    version: master
+    depth: 1
+    force: yes
+  when: vulkan_installed_version != llama_cpp_commit
+
+- name: Build llama-server with Vulkan backend
+  shell: |
+    cmake -B build -S . -DGGML_VULKAN=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
+    cmake --build build --config Release -j$(nproc) --target llama-server
+  args:
+    chdir: /tmp/llama-cpp-vulkan
+  when: vulkan_installed_version != llama_cpp_commit
+
+- name: Install Vulkan binary
+  copy:
+    src: /tmp/llama-cpp-vulkan/build/bin/llama-server
+    dest: "{{ llama_server_install_dir }}/bin/llama-server-vulkan"
+    mode: '0755'
+    remote_src: yes
+  when: vulkan_installed_version != llama_cpp_commit
+
+- name: Record Vulkan binary version
+  copy:
+    content: "{{ llama_cpp_commit }}\n"
+    dest: "{{ llama_server_install_dir }}/version-vulkan.txt"
+    mode: '0644'
+  when: vulkan_installed_version != llama_cpp_commit
+
+- name: Clean up Vulkan build directory
+  file:
+    path: /tmp/llama-cpp-vulkan
+    state: absent
+  when: vulkan_installed_version != llama_cpp_commit

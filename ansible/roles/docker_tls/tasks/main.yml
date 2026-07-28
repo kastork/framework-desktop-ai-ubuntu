@@ -1,0 +1,156 @@
+---
+# Docker TLS configuration
+
+- name: Install OpenSSL
+  apt:
+    name: openssl
+    state: present
+
+- name: Create Docker TLS directory
+  file:
+    path: "{{ docker_tls_cert_dir }}"
+    state: directory
+    mode: '0755'
+
+- name: Check if CA certificate exists
+  stat:
+    path: "{{ docker_tls_cert_dir }}/ca.pem"
+  register: ca_cert
+
+- name: Generate CA private key
+  openssl_privatekey:
+    path: "{{ docker_tls_cert_dir }}/ca-key.pem"
+    size: 4096
+  when: not ca_cert.stat.exists
+
+- name: Generate CA CSR
+  openssl_csr:
+    path: "{{ docker_tls_cert_dir }}/ca.csr"
+    privatekey_path: "{{ docker_tls_cert_dir }}/ca-key.pem"
+    common_name: "Docker CA"
+    basic_constraints:
+      - "CA:TRUE"
+    basic_constraints_critical: true
+    key_usage:
+      - keyCertSign
+      - cRLSign
+    key_usage_critical: true
+  when: not ca_cert.stat.exists
+
+- name: Generate CA certificate
+  openssl_certificate:
+    path: "{{ docker_tls_cert_dir }}/ca.pem"
+    csr_path: "{{ docker_tls_cert_dir }}/ca.csr"
+    privatekey_path: "{{ docker_tls_cert_dir }}/ca-key.pem"
+    provider: selfsigned
+    selfsigned_not_after: "+3650d"
+  when: not ca_cert.stat.exists
+
+- name: Generate server private key
+  openssl_privatekey:
+    path: "{{ docker_tls_cert_dir }}/server-key.pem"
+    size: 4096
+
+- name: Generate server CSR
+  openssl_csr:
+    path: "{{ docker_tls_cert_dir }}/server.csr"
+    privatekey_path: "{{ docker_tls_cert_dir }}/server-key.pem"
+    common_name: "{{ ansible_facts['hostname'] }}"
+    subject_alt_name:
+      - "DNS:{{ ansible_facts['hostname'] }}"
+      - "DNS:localhost"
+      - "IP:127.0.0.1"
+      - "IP:{{ ansible_facts['default_ipv4']['address'] }}"
+
+- name: Generate server certificate
+  openssl_certificate:
+    path: "{{ docker_tls_cert_dir }}/server-cert.pem"
+    csr_path: "{{ docker_tls_cert_dir }}/server.csr"
+    provider: ownca
+    ownca_path: "{{ docker_tls_cert_dir }}/ca.pem"
+    ownca_privatekey_path: "{{ docker_tls_cert_dir }}/ca-key.pem"
+    ownca_not_after: "+365d"
+  notify: restart docker
+
+- name: Generate client private key
+  openssl_privatekey:
+    path: "{{ docker_tls_cert_dir }}/key.pem"
+    size: 4096
+
+- name: Generate client CSR
+  openssl_csr:
+    path: "{{ docker_tls_cert_dir }}/client.csr"
+    privatekey_path: "{{ docker_tls_cert_dir }}/key.pem"
+    common_name: "client"
+
+- name: Generate client certificate
+  openssl_certificate:
+    path: "{{ docker_tls_cert_dir }}/cert.pem"
+    csr_path: "{{ docker_tls_cert_dir }}/client.csr"
+    provider: ownca
+    ownca_path: "{{ docker_tls_cert_dir }}/ca.pem"
+    ownca_privatekey_path: "{{ docker_tls_cert_dir }}/ca-key.pem"
+    ownca_not_after: "+365d"
+
+- name: Set permissions on public certificates
+  file:
+    path: "{{ docker_tls_cert_dir }}/{{ item }}"
+    mode: '0644'
+  loop:
+    - ca.pem
+    - cert.pem
+
+- name: Protect private keys
+  file:
+    path: "{{ docker_tls_cert_dir }}/{{ item }}"
+    mode: '0600'
+  loop:
+    - ca-key.pem
+    - server-key.pem
+    - key.pem
+
+- name: Configure Docker daemon for TLS
+  template:
+    src: daemon-tls.json.j2
+    dest: /etc/docker/daemon.json
+    mode: '0644'
+  notify: restart docker
+
+- name: Create Docker systemd override directory
+  file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: '0755'
+
+- name: Configure Docker service for TLS
+  template:
+    src: docker-tls.conf.j2
+    dest: /etc/systemd/system/docker.service.d/override.conf
+    mode: '0644'
+  notify:
+    - reload systemd
+    - restart docker
+
+- name: Deploy client certificates to users
+  block:
+    - name: Create user .docker directory
+      file:
+        path: "~{{ item }}/.docker"
+        state: directory
+        mode: '0700'
+        owner: "{{ item }}"
+        group: "{{ item }}"
+      loop: "{{ docker_tls_users }}"
+
+    - name: Copy client certificates to user
+      copy:
+        src: "{{ docker_tls_cert_dir }}/{{ cert_item }}"
+        dest: "~{{ user_item }}/.docker/{{ cert_item }}"
+        mode: '0600'
+        owner: "{{ user_item }}"
+        group: "{{ user_item }}"
+        remote_src: yes
+      loop: "{{ docker_tls_users | product(['ca.pem', 'cert.pem', 'key.pem']) | list }}"
+      vars:
+        user_item: "{{ item[0] }}"
+        cert_item: "{{ item[1] }}"

@@ -1,0 +1,41 @@
+---
+# Podman installation and configuration
+
+- name: Install Podman
+  apt:
+    name:
+      - podman
+      - podman-compose
+    state: present
+    update_cache: yes
+
+- name: Create Podman config directory
+  file:
+    path: /etc/containers
+    state: directory
+    mode: '0755'
+
+- name: Configure Podman registries
+  template:
+    src: registries.conf.j2
+    dest: /etc/containers/registries.conf
+    mode: '0644'
+
+- name: Enable Podman socket for users
+  systemd:
+    name: "podman.socket"
+    enabled: yes
+    state: started
+    scope: user
+  become: yes
+  become_user: "{{ item }}"
+  loop: "{{ podman_users }}"
+  when: podman_enable_socket | default(false)
+
+- name: Pull common Podman images
+  containers.podman.podman_image:
+    name: "{{ item }}"
+  loop: "{{ podman_common_images }}"
+  when: podman_pull_images | default(true)
+  failed_when: false
+  register: podman_pull_result

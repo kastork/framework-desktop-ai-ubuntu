@@ -1,0 +1,23 @@
+[Unit]
+Description=LiteLLM Gateway
+After=docker.service llama-swap.service
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/docker rm -f litellm
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 10); do ss -tln | grep -q ":{{ litellm_port }} " || exit 0; sleep 1; done'
+ExecStart=/bin/sh -c '/usr/bin/docker run --rm --name litellm \
+  --net host \
+  -e PORT={{ litellm_port }} \
+  $([ -f {{ openrouter_api_key_file }} ] && echo "--env-file {{ openrouter_api_key_file }}") \
+  -v {{ litellm_config_dir }}/config.yaml:/app/config.yaml:ro \
+  -v {{ litellm_config_dir }}/request_logger.py:/app/request_logger.py:ro \
+  -v /var/log/litellm:/var/log/litellm \
+  {{ litellm_image }} \
+  --config /app/config.yaml --port {{ litellm_port }}'
+ExecStop=/usr/bin/docker stop litellm
+
+[Install]
+WantedBy=multi-user.target

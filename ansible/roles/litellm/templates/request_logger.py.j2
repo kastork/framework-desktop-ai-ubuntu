@@ -1,0 +1,77 @@
+"""LiteLLM custom callback – logs requests/responses to NDJSON file."""
+import json
+import os
+from datetime import datetime, timezone
+from litellm.integrations.custom_logger import CustomLogger
+
+LOG_PATH = os.environ.get("LITELLM_REQUEST_LOG", "/var/log/litellm/requests.jsonl")
+os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
+open(LOG_PATH, "a").close()
+
+
+class RequestLogger(CustomLogger):
+    def _write_entry(self, entry):
+        with open(LOG_PATH, "a") as f:
+            f.write(json.dumps(entry, default=str) + "\n")
+
+    def _extract_source(self, kwargs):
+        litellm_params = kwargs.get("litellm_params", {})
+        proxy_req = litellm_params.get("proxy_server_request", {})
+        headers = proxy_req.get("headers", {})
+        return headers.get("x-forwarded-for", headers.get("host", "unknown"))
+
+    def _extract_response(self, response_obj):
+        choices = getattr(response_obj, "choices", [])
+        if choices:
+            msg = getattr(choices[0], "message", None)
+            if msg:
+                return (getattr(msg, "content", "") or "")[:4000]
+        return ""
+
+    def _build_success_entry(self, kwargs, response_obj, start_time, end_time):
+        usage = getattr(response_obj, "usage", None)
+        return {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "source": self._extract_source(kwargs),
+            "model": kwargs.get("model", "unknown"),
+            "prompt": kwargs.get("messages", []),
+            "response": self._extract_response(response_obj),
+            "tokens": {
+                "prompt": getattr(usage, "prompt_tokens", 0),
+                "completion": getattr(usage, "completion_tokens", 0),
+                "total": getattr(usage, "total_tokens", 0),
+            } if usage else None,
+            "duration_ms": int((end_time - start_time).total_seconds() * 1000),
+        }
+
+    async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
+        try:
+            self._write_entry(self._build_success_entry(kwargs, response_obj, start_time, end_time))
+        except Exception:
+            pass
+
+    async def async_log_stream_event(self, kwargs, response_obj, start_time, end_time):
+        """Called per streaming chunk. Log only when the assembled response is available."""
+        try:
+            complete = kwargs.get("complete_streaming_response") or kwargs.get("async_complete_streaming_response")
+            if complete is None:
+                return
+            self._write_entry(self._build_success_entry(kwargs, complete, start_time, end_time))
+        except Exception:
+            pass
+
+    async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
+        try:
+            self._write_entry({
+                "ts": datetime.now(timezone.utc).isoformat(),
+                "source": self._extract_source(kwargs),
+                "model": kwargs.get("model", "unknown"),
+                "prompt": kwargs.get("messages", []),
+                "error": str(kwargs.get("exception", "")),
+                "duration_ms": int((end_time - start_time).total_seconds() * 1000),
+            })
+        except Exception:
+            pass
+
+
+proxy_handler_instance = RequestLogger()

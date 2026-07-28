@@ -1,0 +1,30 @@
+---
+# Download GGUF model files via hf CLI (huggingface-hub)
+
+- name: Create models directory
+  file:
+    path: "{{ models_path }}"
+    state: directory
+    mode: '0755'
+
+- name: Install huggingface-hub via pipx
+  community.general.pipx:
+    name: huggingface-hub
+    state: present
+
+- name: Check for existing model files
+  stat:
+    path: "{{ models_path }}/{{ item.file }}"
+  loop: "{{ llama_swap_models }}"
+  register: model_files
+
+- name: Download GGUF models
+  command: >
+    /root/.local/bin/hf download {{ item.item.repo }} {{ item.item.file }}
+    --local-dir {{ models_path }}
+  loop: "{{ model_files.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: not item.stat.exists
+  register: download_result
+  changed_when: download_result.rc == 0

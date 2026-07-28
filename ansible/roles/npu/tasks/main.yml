@@ -1,0 +1,97 @@
+---
+# NPU (AMD XDNA2) setup for Strix Halo
+
+- name: Check if lemonade-team PPA already configured
+  stat:
+    path: /etc/apt/sources.list.d/lemonade-team-ubuntu-stable-resolute.sources
+  register: lemonade_ppa
+
+- name: Add lemonade-team PPA
+  shell: add-apt-repository -y ppa:lemonade-team/stable
+  when: not lemonade_ppa.stat.exists
+
+- name: Install XRT and NPU packages
+  apt:
+    name:
+      - libxrt-npu2
+      - amdxdna-dkms
+    state: present
+    update_cache: yes
+
+- name: Configure memlock limits for NPU
+  copy:
+    dest: /etc/security/limits.d/99-amdxdna.conf
+    mode: '0644'
+    content: |
+      * soft memlock unlimited
+      * hard memlock unlimited
+
+- name: Verify amdxdna module loaded
+  shell: lsmod | grep "^amdxdna"
+  register: xdna_check
+  changed_when: false
+  failed_when: false
+
+- name: Verify NPU device exists
+  stat:
+    path: /dev/accel/accel0
+  register: npu_device
+
+- name: Warn if NPU not available
+  debug:
+    msg: "WARNING: /dev/accel/accel0 not found. Reboot may be required."
+  when: not npu_device.stat.exists
+
+- name: Verify FastFlowLM package platform
+  assert:
+    that:
+      - ansible_facts['distribution'] == 'Ubuntu'
+      - ansible_facts['distribution_version'] == '26.04'
+      - ansible_facts['architecture'] == 'x86_64'
+    fail_msg: >-
+      The pinned FastFlowLM package supports Ubuntu 26.04 on x86_64 only.
+      Set install_fastflowlm=false on unsupported platforms.
+  when: install_fastflowlm | bool
+
+- name: Download FastFlowLM release package
+  get_url:
+    url: "{{ fastflowlm_deb_url }}"
+    dest: "/var/cache/apt/archives/{{ fastflowlm_deb_filename }}"
+    checksum: "sha256:{{ fastflowlm_sha256 }}"
+    mode: '0644'
+  when: install_fastflowlm | bool
+
+- name: Install FastFlowLM release package
+  apt:
+    deb: "/var/cache/apt/archives/{{ fastflowlm_deb_filename }}"
+    state: present
+  when: install_fastflowlm | bool
+
+- name: Verify FastFlowLM CLI installed
+  stat:
+    path: /usr/bin/flm
+    follow: true
+  register: flm_cli
+  when: install_fastflowlm | bool
+
+- name: Assert FastFlowLM CLI installed
+  assert:
+    that: flm_cli.stat.executable
+    fail_msg: "FastFlowLM package installed without an executable /usr/bin/flm"
+  when: install_fastflowlm | bool
+
+- name: Validate NPU stack
+  command: flm validate
+  become: true
+  become_user: "{{ admin_user }}"
+  register: flm_validate
+  changed_when: false
+  failed_when: false
+  when: install_fastflowlm | bool
+
+- name: Display NPU validation
+  debug:
+    msg: "{{ flm_validate.stdout_lines }}"
+  when:
+    - install_fastflowlm | bool
+    - flm_validate.stdout_lines is defined

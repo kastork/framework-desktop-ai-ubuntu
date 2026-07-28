@@ -1,0 +1,12 @@
+#!/bin/bash
+# GPU-enabled Podman wrapper
+# NOTE: Podman has limitations with GPU device access in rootful mode.
+# For GPU workloads, Docker is recommended. This script is provided for
+# compatibility but may not work in all scenarios.
+RENDER_GID=$(getent group render | cut -d: -f3)
+exec podman run \
+  --device /dev/kfd \
+  --device /dev/dri \
+  --security-opt seccomp=unconfined \
+  --group-add $RENDER_GID \
+  "$@"

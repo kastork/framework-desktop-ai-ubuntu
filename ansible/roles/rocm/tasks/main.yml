@@ -1,0 +1,85 @@
+---
+# ROCm setup for Ubuntu 26.04+
+# ROCm is available directly from Ubuntu repositories
+
+- name: Install ROCm from Ubuntu repos
+  apt:
+    name: rocm
+    state: present
+    update_cache: yes
+
+- name: Verify amdgpu module is loaded
+  shell: lsmod | grep "^amdgpu"
+  register: amdgpu_check
+  changed_when: false
+  failed_when: amdgpu_check.rc != 0
+
+- name: Check GPU device nodes
+  stat:
+    path: "{{ item }}"
+  register: gpu_devices
+  loop:
+    - /dev/kfd
+    - /dev/dri
+
+- name: Add user to render and video groups
+  user:
+    name: "{{ admin_user }}"
+    groups: render,video
+    append: yes
+
+- name: Install pipx
+  apt:
+    name: pipx
+    state: present
+
+- name: Install amd-debug-tools via pipx
+  command: pipx install amd-debug-tools
+  become: true
+  become_user: "{{ admin_user }}"
+  register: pipx_result
+  changed_when: "'installed package' in pipx_result.stdout"
+  failed_when:
+    - pipx_result.rc != 0
+    - "'already seems to be installed' not in pipx_result.stdout"
+
+- name: Configure TTM shared memory ({{ ttm_size_gb }}GB)
+  shell: |
+    export PATH="$PATH:/home/{{ admin_user }}/.local/bin"
+    amd-ttm --set {{ ttm_size_gb }}
+  become: true
+  become_user: "{{ admin_user }}"
+  register: ttm_result
+  changed_when: "'Successfully set' in ttm_result.stdout"
+  failed_when: false
+
+- name: Verify rocminfo sees GPU
+  command: rocminfo
+  register: rocminfo_output
+  changed_when: false
+
+- name: Assert gfx1151 detected
+  assert:
+    that: "'gfx1151' in rocminfo_output.stdout"
+    fail_msg: "GPU gfx1151 not detected by rocminfo"
+
+- name: Deploy gpu-status helper script
+  copy:
+    dest: /usr/local/bin/gpu-status
+    mode: '0755'
+    content: |
+      #!/bin/bash
+      echo "=== GPU Product ==="
+      rocm-smi --showproductname
+      echo ""
+      echo "=== GPU Usage ==="
+      rocm-smi --showuse
+      echo ""
+      echo "=== GPU Temperature ==="
+      rocm-smi --showtemp
+      echo ""
+      echo "=== GPU Memory ==="
+      rocm-smi --showmeminfo vram
+      echo ""
+      echo "=== TTM Config ==="
+      amd-ttm 2>/dev/null || echo "amd-ttm not in PATH"

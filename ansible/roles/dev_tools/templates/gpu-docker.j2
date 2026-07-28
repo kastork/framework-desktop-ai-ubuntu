@@ -1,0 +1,9 @@
+#!/bin/bash
+# GPU-enabled Docker wrapper
+RENDER_GID={{ render_group_gid }}
+exec docker run \
+  --device /dev/kfd \
+  --device /dev/dri \
+  --security-opt seccomp=unconfined \
+  --group-add $RENDER_GID \
+  "$@"

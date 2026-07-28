@@ -1,0 +1,25 @@
+model_list:
+{% for model in llama_swap_models %}
+  - model_name: {{ model.name }}
+    litellm_params:
+      model: openai/{{ model.name }}
+      api_base: http://127.0.0.1:{{ llama_swap_port }}/v1
+      api_key: "not-needed"
+{% endfor %}
+{% if openrouter_models | default([]) | length > 0 %}
+
+  # OpenRouter models (requires OPENROUTER_API_KEY env var)
+{% for model in openrouter_models %}
+  - model_name: {{ model.name }}
+    litellm_params:
+      model: {{ model.model }}
+      api_key: os.environ/OPENROUTER_API_KEY
+      timeout: 600
+{% endfor %}
+{% endif %}
+
+litellm_settings:
+  callbacks: ["request_logger.proxy_handler_instance"]
+
+general_settings:
+  master_key: "{{ litellm_master_key }}"

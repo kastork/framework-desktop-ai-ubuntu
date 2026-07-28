@@ -1,0 +1,10 @@
+---
+podman_users: []
+podman_pull_images: true
+podman_enable_socket: false
+podman_common_images:
+  - docker.io/hello-world
+  - docker.io/rocm/rocm-terminal:latest
+podman_registries:
+  - docker.io
+  - quay.io

@@ -1,0 +1,30 @@
+---
+# OpenCode TUI — install and configure system-wide
+
+- name: Install OpenCode via install script
+  shell: curl -fsSL https://opencode.ai/install | bash
+  args:
+    creates: /root/.opencode/bin/opencode
+  environment:
+    HOME: /root
+
+- name: Copy opencode binary to /usr/local/bin
+  copy:
+    src: /root/.opencode/bin/opencode
+    dest: /usr/local/bin/opencode
+    remote_src: yes
+    mode: '0755'
+
+- name: Create managed config directory
+  file:
+    path: /etc/opencode
+    state: directory
+    mode: '0755'
+
+- name: Deploy system-wide OpenCode config
+  template:
+    src: opencode.json.j2
+    dest: /etc/opencode/opencode.json
+    owner: "{{ admin_user }}"
+    mode: '0600'
+  no_log: true

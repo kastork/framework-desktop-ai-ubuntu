@@ -1,0 +1,10 @@
+---
+docker_users: []
+docker_pull_images: true
+docker_common_images:
+  - hello-world
+  - rocm/rocm-terminal:latest
+docker_log_driver: "json-file"
+docker_log_max_size: "10m"
+docker_log_max_file: "3"
+docker_storage_driver: "overlay2"

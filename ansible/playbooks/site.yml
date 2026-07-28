@@ -1,0 +1,70 @@
+---
+- name: Configure Framework Lab Server
+  hosts: localhost
+  become: true
+
+  pre_tasks:
+    - name: Verify personal configuration is set
+      assert:
+        that:
+          - "admin_user | default('UNCONFIGURED') not in ['UNCONFIGURED', 'CHANGE_ME', '']"
+          - "firewall_lan_subnet | default('UNCONFIGURED') not in ['UNCONFIGURED', 'CHANGE_ME', '']"
+          - "litellm_master_key | default('UNCONFIGURED') not in ['UNCONFIGURED', 'CHANGE_ME', '']"
+          - "not (litellm_master_key | default('') | regex_search('(?i)CHANGE_ME|GENERATE'))"
+          - "(litellm_master_key | default('') | length) >= 32"
+        fail_msg: >-
+          Personal configuration is not set. Copy the example files and edit them
+          before running:
+            cp bootstrap/config.example.sh bootstrap/config.sh
+            cp ansible/inventory/group_vars/all/local.example.yml ansible/inventory/group_vars/all/local.yml
+          Set admin_user, firewall_lan_subnet, and litellm_master_key in local.yml,
+          and USERNAME/TIMEZONE/HOSTNAME in config.sh.
+          Generate the master key with: openssl rand -hex 32
+        success_msg: "Personal configuration OK."
+      tags: [always]
+
+  roles:
+    # Configure UFW before Docker installs its UFW integration.
+    - role: firewall
+      tags: [firewall, security]
+
+    # Container runtimes
+    - role: docker
+      tags: [docker, containers]
+      when: install_docker | default(true)
+
+    - role: podman
+      tags: [podman, containers]
+      when: install_podman | default(true)
+
+    # GPU and ROCm
+    - role: rocm
+      tags: [rocm, gpu]
+
+    # NPU
+    - role: npu
+      tags: [npu]
+
+    # Inference runtimes
+    - role: llama_swap
+      tags: [inference, llama-swap]
+
+    # LiteLLM gateway
+    - role: litellm
+      tags: [inference, litellm]
+      when: install_litellm | default(true)
+
+    # Docker API security
+    - role: docker_tls
+      tags: [docker-tls, security]
+
+    # Development
+    - role: dev_tools
+      tags: [dev-tools, development]
+
+    - role: opencode
+      tags: [opencode, development]
+
+    # Monitoring
+    - role: monitoring
+      tags: [monitoring]

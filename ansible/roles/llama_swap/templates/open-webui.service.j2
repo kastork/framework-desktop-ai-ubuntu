@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Open WebUI
+After=docker.service llama-swap.service
+Requires=docker.service
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/docker rm -f open-webui
+ExecStart=/usr/bin/docker run --rm --name open-webui \
+  -p {{ open_webui_port }}:8080 \
+  -v {{ open_webui_data_dir }}:/app/backend/data \
+  -e OPENAI_API_BASE_URLS=http://host.docker.internal:{{ llama_swap_port }}/v1 \
+  -e OPENAI_API_KEYS=not-needed \
+  -e WEBUI_AUTH=false \
+  --add-host=host.docker.internal:host-gateway \
+  {{ open_webui_image }}
+ExecStop=/usr/bin/docker stop open-webui
+
+[Install]
+WantedBy=multi-user.target

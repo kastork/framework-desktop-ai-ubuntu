@@ -1,0 +1,14 @@
+---
+firewall_allowed_ports:
+  - 22/tcp
+  - 2376/tcp
+firewall_log_level: "low"
+# Must be set per-installation in inventory/group_vars/all/local.yml (gitignored).
+# Left as a sentinel so the site.yml guard fails fast if it is not configured.
+firewall_lan_subnet: "UNCONFIGURED"
+firewall_inference_ports:
+  - { port: '8080', proto: 'tcp', comment: 'llama-swap LAN' }
+  - { port: '3000', proto: 'tcp', comment: 'Open WebUI LAN' }
+  - { port: '13305', proto: 'tcp', comment: 'Lemonade LAN' }
+  - { port: '13306', proto: 'tcp', comment: 'FastFlowLM LAN' }
+  - { port: '4000', proto: 'tcp', comment: 'LiteLLM gateway LAN' }
